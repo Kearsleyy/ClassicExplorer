@@ -6,14 +6,30 @@ on:
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: windows-2022
     strategy:
+      fail-fast: false
       matrix:
         platform: [x86, x64]
     steps:
       - uses: actions/checkout@v4
 
       - uses: microsoft/setup-msbuild@v2
+
+      - name: Install ATL component for Visual Studio
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          Write-Host "Visual Studio en: $vsPath"
+          $p = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList @(
+            "modify", "--installPath", "`"$vsPath`"",
+            "--add", "Microsoft.VisualStudio.Component.VC.ATL",
+            "--add", "Microsoft.VisualStudio.Component.VC.ATL.ARM64",
+            "--quiet", "--norestart", "--nocache"
+          )
+          Write-Host "Exit code: $($p.ExitCode)"
+          Get-ChildItem "$vsPath\VC\Tools\MSVC\*\atlmfc\include\atlbase.h" | Select-Object -First 1 FullName
 
       - name: Build (Release ${{ matrix.platform }})
         run: msbuild ClassicExplorer.sln /p:Configuration=Release /p:Platform=${{ matrix.platform }} /m
